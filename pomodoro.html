@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟 - Pomodoro Timer</title>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --card: #1a1a1a;
+    --text: #e0e0e0;
+    --sub: #888;
+    --work: #ff6b6b;
+    --break: #4ecdc4;
+    --long-break: #45b7d1;
+    --ring-bg: #2a2a2a;
+    --btn-bg: #2a2a2a;
+    --btn-hover: #3a3a3a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-app-region: drag;
+  }
+
+  .container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+    padding: 40px 32px;
+  }
+
+  /* Mode tabs */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--card);
+    border-radius: 12px;
+    padding: 4px;
+  }
+
+  .tab {
+    padding: 8px 20px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--sub);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    -webkit-app-region: no-drag;
+  }
+
+  .tab.active {
+    background: var(--btn-bg);
+    color: var(--text);
+  }
+
+  .tab:hover:not(.active) {
+    color: var(--text);
+  }
+
+  /* Timer ring */
+  .ring-container {
+    position: relative;
+    width: 280px;
+    height: 280px;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--work);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: center;
+    transition: stroke 0.4s ease;
+  }
+
+  .ring-progress.break { stroke: var(--break); }
+  .ring-progress.long-break { stroke: var(--long-break); }
+
+  .time-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .time-text {
+    font-size: 56px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -1px;
+    transition: color 0.4s ease;
+  }
+
+  .time-text.finished {
+    animation: pulse 0.6s ease-in-out infinite alternate;
+  }
+
+  @keyframes pulse {
+    from { opacity: 1; }
+    to   { opacity: 0.5; }
+  }
+
+  .status-label {
+    font-size: 13px;
+    color: var(--sub);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-weight: 600;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    -webkit-app-region: no-drag;
+  }
+
+  .btn-play {
+    width: 64px;
+    height: 64px;
+    background: var(--work);
+    color: #fff;
+    font-size: 24px;
+    box-shadow: 0 4px 20px rgba(255, 107, 107, 0.3);
+  }
+
+  .btn-play:hover { transform: scale(1.06); }
+  .btn-play:active { transform: scale(0.96); }
+
+  .btn-play.running {
+    background: #ffc048;
+    box-shadow: 0 4px 20px rgba(255, 192, 72, 0.3);
+  }
+
+  .btn-secondary {
+    background: var(--btn-bg);
+    color: var(--text);
+  }
+
+  .btn-secondary:hover { background: var(--btn-hover); }
+
+  /* Session counter */
+  .sessions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ring-bg);
+    transition: all 0.3s ease;
+  }
+
+  .dot.done { background: var(--work); }
+  .dot.current { background: var(--work); box-shadow: 0 0 8px rgba(255, 107, 107, 0.5); }
+
+  .session-label {
+    font-size: 12px;
+    color: var(--sub);
+    margin-left: 8px;
+    font-weight: 500;
+  }
+
+  /* Notification banner */
+  .notification {
+    position: fixed;
+    top: -80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--card);
+    border: 1px solid #333;
+    border-radius: 12px;
+    padding: 14px 24px;
+    font-weight: 600;
+    font-size: 15px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    transition: top 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .notification.show { top: 24px; }
+
+  .notif-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Mode tabs -->
+  <div class="tabs">
+    <button class="tab active" data-mode="work">专注</button>
+    <button class="tab" data-mode="short-break">短休息</button>
+    <button class="tab" data-mode="long-break">长休息</button>
+  </div>
+
+  <!-- Timer ring -->
+  <div class="ring-container">
+    <svg width="280" height="280" viewBox="0 0 280 280">
+      <circle class="ring-bg" cx="140" cy="140" r="124" />
+      <circle class="ring-progress" id="ring" cx="140" cy="140" r="124"
+              stroke-dasharray="779" stroke-dashoffset="0" />
+    </svg>
+    <div class="time-display">
+      <span class="time-text" id="time">25:00</span>
+      <span class="status-label" id="status">专注中</span>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-secondary" id="btn-reset" title="重置">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10"/>
+        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+      </svg>
+    </button>
+    <button class="btn btn-play" id="btn-play" title="开始">
+      <svg id="icon-play" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+        <polygon points="5,3 19,12 5,21"/>
+      </svg>
+      <svg id="icon-pause" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+        <rect x="5" y="4" width="5" height="16" rx="1"/>
+        <rect x="14" y="4" width="5" height="16" rx="1"/>
+      </svg>
+    </button>
+    <button class="btn btn-secondary" id="btn-skip" title="跳过">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="5 4 15 12 5 20 5 4"/>
+        <line x1="19" y1="5" x2="19" y2="19"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Session dots -->
+  <div class="sessions" id="sessions">
+    <span class="session-label">今日番茄</span>
+  </div>
+</div>
+
+<div class="notification" id="notification">
+  <span class="notif-dot"></span>
+  <span id="notif-text"></span>
+</div>
+
+<script>
+  const SETTINGS = {
+    work: 25 * 60,
+    'short-break': 5 * 60,
+    'long-break': 15 * 60,
+  };
+
+  const LABELS = {
+    work: '专注中',
+    'short-break': '短休息',
+    'long-break': '长休息',
+  };
+
+  const COLORS = {
+    work: 'var(--work)',
+    'short-break': 'var(--break)',
+    'long-break': 'var(--long-break)',
+  };
+
+  const CIRCUMFERENCE = 2 * Math.PI * 124; // ~779
+
+  const $time = document.getElementById('time');
+  const $status = document.getElementById('status');
+  const $ring = document.getElementById('ring');
+  const $btnPlay = document.getElementById('btn-play');
+  const $iconPlay = document.getElementById('icon-play');
+  const $iconPause = document.getElementById('icon-pause');
+  const $notification = document.getElementById('notification');
+  const $notifText = document.getElementById('notif-text');
+  const $sessions = document.getElementById('sessions');
+
+  let mode = 'work';
+  let timer = null;
+  let remaining = SETTINGS[mode];
+  let total = SETTINGS[mode];
+  let running = false;
+  let pomodorosToday = parseInt(localStorage.getItem('pomodoros_today') || '0', 10);
+  let todayKey = new Date().toDateString();
+
+  // Reset daily counter if new day
+  const storedKey = localStorage.getItem('pomodoros_date');
+  if (storedKey !== todayKey) {
+    pomodorosToday = 0;
+    localStorage.setItem('pomodoros_date', todayKey);
+    localStorage.setItem('pomodoros_today', '0');
+  }
+
+  function formatTime(s) {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  }
+
+  function updateRing() {
+    const offset = CIRCUMFERENCE * (1 - remaining / total);
+    $ring.style.strokeDashoffset = offset;
+  }
+
+  function updateDisplay() {
+    $time.textContent = formatTime(remaining);
+    updateRing();
+
+    // Flash when finished
+    if (remaining === 0 && !running) {
+      $time.classList.add('finished');
+    } else {
+      $time.classList.remove('finished');
+    }
+  }
+
+  function switchMode(newMode) {
+    mode = newMode;
+    total = SETTINGS[mode];
+    remaining = total;
+    running = false;
+    clearInterval(timer);
+    timer = null;
+
+    $status.textContent = LABELS[mode];
+    $ring.className = 'ring-progress';
+    if (mode === 'short-break') $ring.classList.add('break');
+    if (mode === 'long-break') $ring.classList.add('long-break');
+    $btnPlay.classList.remove('running');
+    $iconPlay.style.display = '';
+    $iconPause.style.display = 'none';
+
+    document.querySelectorAll('.tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.mode === mode);
+    });
+
+    updateDisplay();
+    document.title = `${formatTime(remaining)} - 番茄钟`;
+  }
+
+  function tick() {
+    if (remaining <= 0) {
+      finish();
+      return;
+    }
+    remaining--;
+    updateDisplay();
+    document.title = `${formatTime(remaining)} - ${LABELS[mode]}`;
+  }
+
+  function start() {
+    if (remaining <= 0) {
+      remaining = total;
+      updateDisplay();
+    }
+    running = true;
+    timer = setInterval(tick, 1000);
+    $btnPlay.classList.add('running');
+    $iconPlay.style.display = 'none';
+    $iconPause.style.display = '';
+    document.title = `${formatTime(remaining)} - ${LABELS[mode]}`;
+  }
+
+  function pause() {
+    running = false;
+    clearInterval(timer);
+    timer = null;
+    $btnPlay.classList.remove('running');
+    $iconPlay.style.display = '';
+    $iconPause.style.display = 'none';
+  }
+
+  function finish() {
+    running = false;
+    clearInterval(timer);
+    timer = null;
+    $btnPlay.classList.remove('running');
+    $iconPlay.style.display = '';
+    $iconPause.style.display = 'none';
+    updateDisplay();
+
+    // Play sound
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.4);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.15);
+        osc.stop(ctx.currentTime + i * 0.15 + 0.4);
+      });
+    } catch (_) {}
+
+    let nextMode, notifText;
+    if (mode === 'work') {
+      pomodorosToday++;
+      localStorage.setItem('pomodoros_today', String(pomodorosToday));
+      renderDots();
+      if (pomodorosToday % 4 === 0) {
+        nextMode = 'long-break';
+        notifText = '太棒了！休息15分钟吧 ☕';
+      } else {
+        nextMode = 'short-break';
+        notifText = '完成一个番茄！休息5分钟 🌿';
+      }
+    } else {
+      nextMode = 'work';
+      notifText = '休息结束，继续专注！💪';
+    }
+
+    showNotification(notifText);
+    switchMode(nextMode);
+  }
+
+  function reset() {
+    pause();
+    remaining = total;
+    updateDisplay();
+    document.title = '番茄钟';
+  }
+
+  function skip() {
+    if (running) pause();
+    finish();
+  }
+
+  let notifTimeout;
+  function showNotification(msg) {
+    clearTimeout(notifTimeout);
+    $notifText.textContent = msg;
+    $notification.classList.add('show');
+    notifTimeout = setTimeout(() => {
+      $notification.classList.remove('show');
+    }, 3000);
+  }
+
+  function renderDots() {
+    $sessions.querySelectorAll('.dot,.session-label').forEach(el => {
+      if (!el.classList.contains('session-label')) el.remove();
+    });
+    for (let i = 0; i < Math.max(pomodorosToday, 1); i++) {
+      const dot = document.createElement('span');
+      dot.className = 'dot done';
+      $sessions.insertBefore(dot, $sessions.querySelector('.session-label'));
+    }
+  }
+
+  // Init
+  $ring.style.strokeDasharray = CIRCUMFERENCE;
+  $ring.style.strokeDashoffset = '0';
+  updateDisplay();
+  renderDots();
+
+  // Events
+  $btnPlay.addEventListener('click', () => {
+    if (running) pause(); else start();
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', reset);
+  document.getElementById('btn-skip').addEventListener('click', skip);
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      if (running) pause();
+      switchMode(tab.dataset.mode);
+    });
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (running) pause(); else start();
+    }
+    if (e.code === 'KeyR') { reset(); }
+    if (e.code === 'KeyS') { skip(); }
+    if (e.code === 'Digit1') { if (running) pause(); switchMode('work'); }
+    if (e.code === 'Digit2') { if (running) pause(); switchMode('short-break'); }
+    if (e.code === 'Digit3') { if (running) pause(); switchMode('long-break'); }
+  });
+
+  // Notification permission
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+</script>
+</body>
+</html>
